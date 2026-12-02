@@ -44,7 +44,7 @@
     },
     {
       "key": "client_id",
-      "type": "text",
+      "type": "string",
       "label": {
         "en": "Client ID",
         "fr": "Identifiant client",
@@ -72,7 +72,7 @@
     },
     {
       "key": "sensor_id",
-      "type": "text",
+      "type": "string",
       "label": {
         "en": "Sensor ID (optional)",
         "fr": "Identifiant du capteur (facultatif)",
