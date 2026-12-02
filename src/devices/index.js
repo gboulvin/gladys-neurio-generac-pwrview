@@ -1,153 +1,246 @@
 // -----------------------------------------------------------------------------
-// Device registry.
+// The Neurio monitor: one device per sensor, read from the cloud API.
 //
-// Add or remove device types here. Each device lives in its own file and
-// exposes the same shape:
-//   - key                        : short identifier (used in logs)
-//   - deviceExternalId(gladys)   : the device external_id (for dispatch)
-//   - buildDevice(gladys, config): the discovery payload sent to Gladys. Every
-//     feature carries `name`, `min`, `max`, `read_only` and `has_feedback`,
-//     even a text or image one (min: 0, max: 0): see switchDevice.js
-//   - onPoll(gladys, config)      (optional): periodic read, for a device
-//     published with a `poll_frequency` (see createPoller below)
-//   - onSetValue(gladys, {...})   (optional): run a user command
-//   - onGetImage(gladys, {...})   (optional): fresh camera capture, resolved
-//     as an `image/jpg;base64,...` string (cameras only)
-//   - startPush(gladys, config)   (optional): subscribe to a real-time stream
-//   - transport(gladys, config)   (optional): effective transport of the
-//     device, shown as a badge in Gladys. Either a plain string ('local' |
-//     'cloud' | 'unreachable') or an object `{ transport, degraded, message }`
-//     to also flag the "works, but not nominal" state (orange dot + tooltip)
-//   - identify(gladys, {...})     (optional): make the physical device signal
-//     itself (blink...), used by the `identify` manifest action
-//   - actions                     (optional): manifest action handlers, keyed
-//     by the action `key` declared in gladys-assistant-integration.json
-//   - sceneTriggers               (optional): keys of the manifest
-//     `scene_triggers` the device fires with `gladys.publishSceneEvent`
+// `monitor` holds the runtime state (client, resolved sensor id, last reading)
+// shared by the poller, the scene action and the widget.
 // -----------------------------------------------------------------------------
 
-import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { weatherStation } from './weatherStation.js';
-import { switchDevice } from './switchDevice.js';
-import { light } from './light.js';
-import { plug } from './plug.js';
-import { motionSensor } from './motionSensor.js';
-import { camera } from './camera.js';
+import {
+  createLogger,
+  DEVICE_FEATURE_CATEGORIES,
+  DEVICE_FEATURE_TYPES,
+  DEVICE_FEATURE_UNITS,
+  DEVICE_POLL_FREQUENCIES,
+} from '@gladysassistant/integration-sdk';
+import { NeurioClient } from '../neurio.js';
+import { isConfigured } from '../config.js';
 
-export const DEVICE_BLUEPRINTS = [weatherStation, switchDevice, light, plug, motionSensor, camera];
+const logger = createLogger({ name: 'neurio' });
 
-// Every scene trigger key the devices fire: each one must be declared in the
-// manifest `scene_triggers` field, or the core answers 404 (see the tests).
-export const SCENE_TRIGGER_KEYS = DEVICE_BLUEPRINTS.flatMap((bp) => bp.sceneTriggers ?? []);
+export const DEVICE_TYPE = 'neurio-sensor';
+export const HIGH_CONSUMPTION_TRIGGER = 'high_consumption';
+export const SCENE_TRIGGER_KEYS = [HIGH_CONSUMPTION_TRIGGER];
 
-/**
- * Build the discovery payload for Gladys (all devices).
- */
-export function buildDiscoveredDevices(gladys, config) {
-  return DEVICE_BLUEPRINTS.map((bp) => bp.buildDevice(gladys, config));
-}
+// Used before the real sensor id is known (never as a stored identity of a
+// published device: discovery publishes it only once resolved).
+const FEATURE = {
+  CONSUMPTION_POWER: 'consumption-power',
+  GENERATION_POWER: 'generation-power',
+  DAILY_CONSUMPTION: 'daily-consumption',
+  DAILY_GENERATION: 'daily-generation',
+};
 
-/**
- * Find the blueprint that owns a given device, from its external_id
- * (used to route onPoll / onSetValue / onGetImage to the right device).
- */
-export function findBlueprintByDevice(gladys, device) {
-  return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
-}
+const GLADYS_POLL_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES;
 
-// Gladys' poll ticks drift by a few milliseconds: a read due within the next
-// half-minute runs now, so a 300 s interval does not slip to 360 s.
-const POLL_TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
+export const monitor = {
+  client: null,
+  clientKey: '',
+  sensorId: null,
+  last: null, // last successful reading
+  online: null, // null = never read
+  above: false, // is the power currently above the threshold?
+  lastPoll: 0,
+};
 
-/**
- * Create the `onPoll` dispatcher: route the poll to the owner blueprint, at
- * the refresh interval the user chose (`poll_frequency` config, in seconds).
- *
- * Gladys polls a device at a fixed pace, read once when the device is
- * created and at most once a minute (DEVICE_POLL_FREQUENCIES). The polled
- * devices declare that minute, and the slower interval of the config is
- * applied here by skipping the polls in between: the user can change it at
- * any time, without re-creating the devices.
- *
- * Resolves `true` when the device was read, `false` when the poll was
- * skipped. A read that throws is retried at the next poll.
- */
-export function createPoller() {
-  const lastReads = new Map();
-  return async function pollDevice(gladys, device, config) {
-    const blueprint = findBlueprintByDevice(gladys, device);
-    if (!blueprint || typeof blueprint.onPoll !== 'function') {
-      return false;
-    }
-    const now = Date.now();
-    const lastRead = lastReads.get(device.external_id);
-    if (
-      lastRead !== undefined &&
-      now - lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS
-    ) {
-      return false;
-    }
-    await blueprint.onPoll(gladys, config);
-    lastReads.set(device.external_id, now);
-    return true;
-  };
-}
-
-/**
- * Build the `publishTransports` payload: one entry per blueprint that reports
- * its effective transport (dual-channel devices). Devices with a single,
- * obvious channel simply do not implement `transport()`.
- *
- * A blueprint returns either a plain transport string, or an object
- * `{ transport, degraded, message }` when it needs to flag a degraded state
- * (SDK v0.7+): "it works, but not in the nominal mode" — e.g. local preferred
- * but refused, falling back to cloud. Entries WITHOUT `degraded` clear a
- * previously published degraded state, so nominal blueprints have nothing
- * special to do.
- */
-export function buildTransportEntries(gladys, config) {
-  return DEVICE_BLUEPRINTS.filter((bp) => typeof bp.transport === 'function').map((bp) => {
-    const reported = bp.transport(gladys, config);
-    const entry = typeof reported === 'string' ? { transport: reported } : reported;
-    return { external_id: bp.deviceExternalId(gladys), ...entry };
+/** Forget the cached state (credentials or sensor changed). */
+export function resetMonitor() {
+  Object.assign(monitor, {
+    client: null,
+    clientKey: '',
+    sensorId: null,
+    last: null,
+    online: null,
+    above: false,
+    lastPoll: 0,
   });
 }
 
-/**
- * Make a device signal itself (blink...) so the user can spot it among
- * identical hardware. Resolves `false` when the device has no way to.
- *
- * Written once, reached from three surfaces: the `identify` manifest action
- * (Configuration screen), the `identify_device` scene action (src/scenes.js)
- * and the button of the `demo_status` dashboard widget (src/widgets.js).
- */
-export async function signalDevice(gladys, externalId, config) {
-  const blueprint = findBlueprintByDevice(gladys, { external_id: externalId });
-  if (!blueprint || typeof blueprint.identify !== 'function') {
-    return false;
+async function ensureSensorId(config) {
+  if (config.sensor_id) {
+    return config.sensor_id;
   }
-  await blueprint.identify(gladys, { config });
-  return true;
+  if (!monitor.sensorId) {
+    monitor.sensorId = await getClient(config).findSensorId();
+  }
+  return monitor.sensorId;
+}
+
+export function getClient(config, fetchImpl) {
+  const key = `${config.client_id}\n${config.client_secret}`;
+  if (!monitor.client || monitor.clientKey !== key) {
+    monitor.client = new NeurioClient({
+      clientId: config.client_id,
+      clientSecret: config.client_secret,
+      fetchImpl,
+    });
+    monitor.clientKey = key;
+    monitor.sensorId = null;
+  }
+  return monitor.client;
+}
+
+/** Device payload for a given sensor id (the platform's unique id). */
+export function buildDevice(gladys, sensorId) {
+  const ids = gladys.externalIds(DEVICE_TYPE, sensorId);
+  const common = { read_only: true, has_feedback: false, keep_history: true };
+  return {
+    name: 'Neurio / Generac PWRview',
+    external_id: ids.device,
+    should_poll: true,
+    poll_frequency: GLADYS_POLL_MS,
+    features: [
+      {
+        ...common,
+        name: 'Consumption power',
+        external_id: ids.feature(FEATURE.CONSUMPTION_POWER),
+        category: DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
+        type: DEVICE_FEATURE_TYPES.ENERGY_SENSOR.POWER,
+        unit: DEVICE_FEATURE_UNITS.WATT,
+        min: 0,
+        max: 100000,
+      },
+      {
+        ...common,
+        name: 'Daily consumption',
+        external_id: ids.feature(FEATURE.DAILY_CONSUMPTION),
+        category: DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
+        type: DEVICE_FEATURE_TYPES.ENERGY_SENSOR.DAILY_CONSUMPTION,
+        unit: DEVICE_FEATURE_UNITS.KILOWATT_HOUR,
+        min: 0,
+        max: 100000,
+      },
+      {
+        ...common,
+        name: 'Generation power',
+        external_id: ids.feature(FEATURE.GENERATION_POWER),
+        category: DEVICE_FEATURE_CATEGORIES.ENERGY_PRODUCTION_SENSOR,
+        type: DEVICE_FEATURE_TYPES.ENERGY_PRODUCTION_SENSOR.POWER,
+        unit: DEVICE_FEATURE_UNITS.WATT,
+        min: 0,
+        max: 100000,
+      },
+      {
+        ...common,
+        name: 'Daily generation',
+        external_id: ids.feature(FEATURE.DAILY_GENERATION),
+        category: DEVICE_FEATURE_CATEGORIES.ENERGY_PRODUCTION_SENSOR,
+        type: DEVICE_FEATURE_TYPES.ENERGY_PRODUCTION_SENSOR.DAILY_PRODUCTION,
+        unit: DEVICE_FEATURE_UNITS.KILOWATT_HOUR,
+        min: 0,
+        max: 100000,
+      },
+    ],
+  };
 }
 
 /**
- * Handler of the `identify` manifest action: make the chosen device signal
- * itself, and say so under the button.
- *
- * `externalId` comes from the action's dynamic select (`"source": "devices"`
- * in the manifest): the Configuration screen populates the options with the
- * integration's OWN created devices (label = device name, value =
- * external_id), so the user never copies an identifier by hand.
+ * Devices to publish: none until the credentials are filled in and the sensor
+ * is known (an unknown id must never become a device).
  */
-export async function identifyDevice(gladys, externalId, config) {
-  if (!(await signalDevice(gladys, externalId, config))) {
+export async function buildDiscoveredDevices(gladys, config) {
+  if (!isConfigured(config)) {
+    return [];
+  }
+  return [buildDevice(gladys, await ensureSensorId(config))];
+}
+
+/** Does this Gladys device belong to the monitor? */
+export function isMonitorDevice(device) {
+  return typeof device.external_id === 'string' && device.external_id.includes(DEVICE_TYPE);
+}
+
+/**
+ * Read the sensor once, publish the states, and fire the scene trigger when
+ * the power crosses the threshold upwards. Throws on a failed read (the
+ * online flag is updated first so the widget shows it).
+ */
+export async function refresh(gladys, config) {
+  if (!isConfigured(config)) {
+    throw new Error('Neurio credentials are not configured');
+  }
+  let reading;
+  let sensorId;
+  try {
+    sensorId = await ensureSensorId(config);
+    reading = await getClient(config).readSensor(sensorId);
+  } catch (err) {
+    monitor.online = false;
+    throw err;
+  }
+  monitor.online = true;
+  monitor.last = { ...reading, at: Date.now() };
+  const ids = gladys.externalIds(DEVICE_TYPE, sensorId);
+  await gladys.publishStates([
+    {
+      device_feature_external_id: ids.feature(FEATURE.CONSUMPTION_POWER),
+      state: reading.consumptionPower,
+    },
+    {
+      device_feature_external_id: ids.feature(FEATURE.DAILY_CONSUMPTION),
+      state: reading.dailyConsumption,
+    },
+    {
+      device_feature_external_id: ids.feature(FEATURE.GENERATION_POWER),
+      state: reading.generationPower,
+    },
+    {
+      device_feature_external_id: ids.feature(FEATURE.DAILY_GENERATION),
+      state: reading.dailyGeneration,
+    },
+  ]);
+  await checkThreshold(gladys, config, ids.device, reading.consumptionPower);
+  return reading;
+}
+
+// Fire once per crossing, not at every read above the threshold.
+async function checkThreshold(gladys, config, deviceId, power) {
+  if (!(config.power_threshold > 0)) {
+    monitor.above = false;
+    return;
+  }
+  const above = power > config.power_threshold;
+  if (above && !monitor.above) {
+    try {
+      await gladys.publishSceneEvent(HIGH_CONSUMPTION_TRIGGER, {
+        device: deviceId,
+        power,
+        threshold: config.power_threshold,
+      });
+    } catch (err) {
+      logger.error('high_consumption publication failed', err);
+    }
+  }
+  monitor.above = above;
+}
+
+/** Manifest action `test_connection`. */
+export async function testConnection(gladys, { config }) {
+  if (!isConfigured(config)) {
     return {
-      en: 'This device has no way to signal itself.',
-      fr: 'Cet appareil ne peut pas se signaler.',
+      en: 'Fill in the client ID and secret first.',
+      fr: "Renseignez d'abord l'identifiant et le secret client.",
+      de: 'Tragen Sie zuerst Client-ID und Secret ein.',
+      es: 'Introduzca primero el ID y el secreto de cliente.',
     };
   }
+  const { consumptionPower } = await refresh(gladys, config);
   return {
-    en: 'Look around: the device is signalling itself.',
-    fr: "Regardez autour de vous : l'appareil se signale.",
+    en: `Neurio OK: ${consumptionPower} W consumed right now.`,
+    fr: `Neurio OK : ${consumptionPower} W consommés actuellement.`,
+    de: `Neurio OK: aktuell ${consumptionPower} W Verbrauch.`,
+    es: `Neurio OK: ${consumptionPower} W consumidos ahora.`,
   };
+}
+
+/**
+ * Poll dispatcher: Gladys polls once a minute, the user's refresh interval is
+ * applied by skipping the polls in between. Resolves true when it read.
+ */
+export async function pollMonitor(gladys, config, now = Date.now()) {
+  if (now - monitor.lastPoll < config.poll_frequency * 1000 - GLADYS_POLL_MS / 2) {
+    return false;
+  }
+  await refresh(gladys, config);
+  monitor.lastPoll = now;
+  return true;
 }

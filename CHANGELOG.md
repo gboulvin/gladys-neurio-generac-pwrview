@@ -12,6 +12,16 @@ the notes of the version's GitHub Release.
 
 ### Added
 
-- First version of the Neurio / Generac PWRview integration, created from the Gladys JavaScript template.
+- Neurio / Generac PWRview cloud integration: live consumption and generation power, daily energy, one device per sensor.
+- Scene trigger "High consumption", scene action "Refresh Neurio readings" and the "Neurio power" dashboard widget.
+- Manifest texts and documentation in English, French, German and Spanish.
+
+### Removed
+
+- The demo devices, weather provider and demo scene/widget entries of the template.
+
+### Changed
+
+- The SDK is at its latest version (`@gladysassistant/integration-sdk` 0.16.1).
 
 [Unreleased]: https://github.com/gboulvin/gladys-neurio-generac-pwrview/commits/main

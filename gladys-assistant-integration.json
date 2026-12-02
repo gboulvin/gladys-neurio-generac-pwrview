@@ -3,177 +3,268 @@
   "type": "device",
   "name": "Neurio / Generac PWRview",
   "description": {
-    "en": "Moniteur de consommation Neurio",
-    "fr": "Intégration Neurio / Generac PWRview pour Gladys Assistant.",
-    "de": "Neurio / Generac PWRview-Integration für Gladys Assistant.",
-    "es": "Integración de Neurio / Generac PWRview para Gladys Assistant."
+    "en": "Monitor your Neurio / PWRview power use and solar output",
+    "fr": "Suivez la consommation et la production solaire de votre Neurio / PWRview",
+    "de": "Neurio / PWRview: Stromverbrauch und Solarertrag im Blick behalten",
+    "es": "Controle el consumo y la producción solar de su Neurio / PWRview"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-neurio-generac-pwrview:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-neurio-generac-pwrview/main/cover.png",
   "categories": ["energy"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Create an app in the Neurio developer portal to get a client ID and secret, then enter them below.",
+        "fr": "Créez une application sur le portail développeur Neurio pour obtenir un identifiant et un secret client, puis saisissez-les ci-dessous.",
+        "de": "Erstellen Sie im Neurio-Entwicklerportal eine App, um Client-ID und Secret zu erhalten, und tragen Sie sie unten ein.",
+        "es": "Cree una aplicación en el portal de desarrolladores de Neurio para obtener un ID y un secreto de cliente, e introdúzcalos abajo."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://neurio.docs.apiary.io/",
+          "label": {
+            "en": "Neurio API documentation",
+            "fr": "Documentation de l'API Neurio",
+            "de": "Neurio-API-Dokumentation",
+            "es": "Documentación de la API de Neurio"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "client_id",
+      "type": "text",
+      "label": {
+        "en": "Client ID",
+        "fr": "Identifiant client",
+        "de": "Client-ID",
+        "es": "ID de cliente"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
       "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "placeholder": {
+        "en": "Your Neurio client ID",
+        "fr": "Votre identifiant client Neurio",
+        "de": "Ihre Neurio-Client-ID",
+        "es": "Su ID de cliente de Neurio"
+      }
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "client_secret",
+      "type": "secret",
+      "label": {
+        "en": "Client secret",
+        "fr": "Secret client",
+        "de": "Client-Secret",
+        "es": "Secreto de cliente"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "required": true
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "key": "sensor_id",
+      "type": "text",
+      "label": {
+        "en": "Sensor ID (optional)",
+        "fr": "Identifiant du capteur (facultatif)",
+        "de": "Sensor-ID (optional)",
+        "es": "ID del sensor (opcional)"
+      },
+      "description": {
+        "en": "Leave empty to use the first sensor of the account.",
+        "fr": "Laissez vide pour utiliser le premier capteur du compte.",
+        "de": "Leer lassen, um den ersten Sensor des Kontos zu verwenden.",
+        "es": "Déjelo vacío para usar el primer sensor de la cuenta."
+      },
+      "placeholder": {
+        "en": "e.g. 0x0000C47F51xxxxxx",
+        "fr": "ex. 0x0000C47F51xxxxxx",
+        "de": "z. B. 0x0000C47F51xxxxxx",
+        "es": "p. ej. 0x0000C47F51xxxxxx"
+      },
+      "required": false
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the sensor is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture du capteur, en secondes (une minute minimum).",
+        "de": "Wie oft der Sensor gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura del sensor, en segundos (mínimo un minuto)."
       },
       "required": false,
       "default": 300,
       "min": 60,
       "max": 3600
+    },
+    {
+      "key": "power_threshold",
+      "type": "number",
+      "label": {
+        "en": "High consumption threshold (W)",
+        "fr": "Seuil de forte consommation (W)",
+        "de": "Schwelle für hohen Verbrauch (W)",
+        "es": "Umbral de consumo alto (W)"
+      },
+      "description": {
+        "en": "The “High consumption” scene trigger fires when power exceeds it. 0 disables it.",
+        "fr": "Le déclencheur « Forte consommation » s'active au-delà. 0 le désactive.",
+        "de": "Der Szenen-Auslöser „Hoher Verbrauch“ feuert darüber. 0 deaktiviert ihn.",
+        "es": "El disparador «Consumo alto» se activa al superarlo. 0 lo desactiva."
+      },
+      "required": false,
+      "default": 0,
+      "min": 0,
+      "max": 100000
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "high_consumption",
+      "label": {
+        "en": "High consumption",
+        "fr": "Forte consommation",
+        "de": "Hoher Verbrauch",
+        "es": "Consumo alto"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The power consumed rose above the configured threshold.",
+        "fr": "La puissance consommée a dépassé le seuil configuré.",
+        "de": "Der Verbrauch ist über die eingestellte Schwelle gestiegen.",
+        "es": "La potencia consumida superó el umbral configurado."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Monitor",
+            "fr": "Moniteur",
+            "de": "Monitor",
+            "es": "Monitor"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "key": "power",
+          "type": "number",
+          "label": {
+            "en": "Power (W)",
+            "fr": "Puissance (W)",
+            "de": "Leistung (W)",
+            "es": "Potencia (W)"
+          }
+        },
+        {
+          "key": "threshold",
+          "type": "number",
+          "label": {
+            "en": "Threshold (W)",
+            "fr": "Seuil (W)",
+            "de": "Schwelle (W)",
+            "es": "Umbral (W)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_now",
+      "label": {
+        "en": "Refresh Neurio readings",
+        "fr": "Rafraîchir les mesures Neurio",
+        "de": "Neurio-Messwerte aktualisieren",
+        "es": "Actualizar las medidas de Neurio"
       },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
+      "description": {
+        "en": "Read the sensor now and return the power and daily energy.",
+        "fr": "Lit le capteur maintenant et renvoie la puissance et l'énergie du jour.",
+        "de": "Liest den Sensor jetzt und liefert Leistung und Tagesenergie.",
+        "es": "Lee el sensor ahora y devuelve la potencia y la energía del día."
+      },
+      "timeout_seconds": 30,
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "consumption_power",
+          "type": "number",
+          "label": {
+            "en": "Consumption (W)",
+            "fr": "Consommation (W)",
+            "de": "Verbrauch (W)",
+            "es": "Consumo (W)"
+          }
+        },
+        {
+          "key": "generation_power",
+          "type": "number",
+          "label": {
+            "en": "Generation (W)",
+            "fr": "Production (W)",
+            "de": "Erzeugung (W)",
+            "es": "Generación (W)"
+          }
+        },
+        {
+          "key": "daily_consumption",
+          "type": "number",
+          "label": {
+            "en": "Today's consumption (kWh)",
+            "fr": "Consommation du jour (kWh)",
+            "de": "Tagesverbrauch (kWh)",
+            "es": "Consumo del día (kWh)"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "neurio_status",
+      "label": {
+        "en": "Neurio power",
+        "fr": "Énergie Neurio",
+        "de": "Neurio-Leistung",
+        "es": "Energía Neurio"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Live consumption, daily energy and cloud connection state.",
+        "fr": "Consommation en direct, énergie du jour et état de la connexion cloud.",
+        "de": "Live-Verbrauch, Tagesenergie und Status der Cloud-Verbindung.",
+        "es": "Consumo en directo, energía del día y estado de la conexión a la nube."
+      },
+      "icon": "zap",
+      "action_timeout_seconds": 30
     }
   ]
 }

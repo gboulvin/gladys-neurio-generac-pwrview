@@ -1,20 +1,24 @@
 # Neurio / Generac PWRview
 
-Moniteur de consommation Neurio
+Monitor your Neurio / Generac PWRview energy monitor from Gladys: live power, daily energy, and solar generation, read from the Neurio cloud.
 
 ## Installation
 
-1. In Gladys, open **Integrations**, then the external integrations store.
-2. Search for **Neurio / Generac PWRview** and click **Install**.
-3. Wait for the container to start: the integration shows up in the list.
+In Gladys, open **Integrations**, then the external integrations store. Search for **Neurio / Generac PWRview** and click **Install**.
 
 ## Configuration
 
-Open the **Configuration** tab of the integration and fill in the requested fields. Each field is explained on the screen. Save: the integration connects and shows its status.
+Create an app in the [Neurio developer portal](https://neurio.docs.apiary.io/) to get a **client ID** and a **client secret**, and enter them in the **Configuration** tab. The _Sensor ID_ is optional (the first sensor of the account is used). Click **Test the connection**, then go to the Discovery tab to add the device. The integration needs an Internet connection: the data comes from the Neurio cloud (no local access).
 
-## Usage
+## Devices
 
-The devices found by the integration show up in Gladys. You can add them to your dashboards and use them in your scenes.
+One device per sensor with four features: consumption power (W), daily consumption (kWh), generation power (W) and daily generation (kWh). Values refresh every _Refresh interval_ seconds (300 by default, one minute minimum).
+
+## Scenes and dashboards
+
+- **Trigger “High consumption”**: fires when the consumed power rises above the _High consumption threshold_ (once per crossing; 0 disables it). Variables: `power`, `threshold`.
+- **Action “Refresh Neurio readings”**: reads the sensor now and returns `consumption_power`, `generation_power` and `daily_consumption`.
+- **Widget “Neurio power”**: live consumption, today's energy, cloud connection state and a refresh button.
 
 ## Help
 
