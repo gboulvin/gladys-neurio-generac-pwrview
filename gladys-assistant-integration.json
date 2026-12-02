@@ -1,16 +1,18 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Neurio / Generac PWRview",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Moniteur de consommation Neurio",
+    "fr": "Intégration Neurio / Generac PWRview pour Gladys Assistant.",
+    "de": "Neurio / Generac PWRview-Integration für Gladys Assistant.",
+    "es": "Integración de Neurio / Generac PWRview para Gladys Assistant."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/gboulvin/gladys-neurio-generac-pwrview:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
+  "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-neurio-generac-pwrview/main/cover.png",
+  "categories": ["energy"],
   "transports": ["local", "cloud"],
   "config_schema": [
     {
